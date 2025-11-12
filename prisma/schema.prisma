@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum FeedType {
+  CSV
+  API
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+}
+
+model Supplier {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  feedType   FeedType
+  feedUrl    String? // optional for CSV uploads
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  priceRules PriceRule[]
+  products   Product[]
+}
+
+model PriceRule {
+  id                String    @id @default(cuid())
+  name              String
+  marginPercent     Int       @default(20) // e.g., 20 = +20%
+  minProfitCents    Int? // ensure minimum absolute profit
+  roundingStepCents Int? // e.g., 100 = round to nearest ₪1.00
+  supplierId        String?
+  supplier          Supplier? @relation(fields: [supplierId], references: [id])
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  title       String
+  description String
+  priceCents  Int
+  currency    String    @default("ILS")
+  stock       Int       @default(0)
+  active      Boolean   @default(true)
+  supplierId  String?
+  supplierSku String? // supplier’s SKU
+  supplier    Supplier? @relation(fields: [supplierId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  imageUrl    String?
+
+  @@index([supplierId])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  FULFILLED
+  REFUNDED
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  email         String
+  userId        String? // nullable is fine
+  user          User?       @relation(fields: [userId], references: [id])
+  amountCents   Int
+  currency      String      @default("ILS")
+  status        OrderStatus @default(PENDING)
+  stripeSession String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  items         OrderItem[]
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id         String @id @default(cuid())
+  orderId    String
+  productId  String
+  titleSnap  String
+  priceCents Int
+  qty        Int
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
